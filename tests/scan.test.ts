@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { runScan } from "../src/scan.js";
 import { Ledger } from "../src/ledger.js";
@@ -23,6 +24,40 @@ function tmpDb(): string {
 afterEach(() => { while (tmpDirs.length) rmSync(tmpDirs.pop()!, { recursive: true, force: true }); });
 
 describe("runScan integration", () => {
+  it("counts historic subagent responses once in the parent session on the next scan", async () => {
+    const dbPath = tmpDb();
+    const home = dirname(dbPath);
+    const project = join(home, ".claude", "projects", "project-slug");
+    const subagents = join(project, "session-1", "subagents");
+    const fixture = join(dirname(HOME), "claude-subagents");
+    mkdirSync(subagents, { recursive: true });
+    copyFileSync(join(fixture, "parent.jsonl"), join(project, "session-1.jsonl"));
+
+    const initial = await runScan({ home, dbPath, adapters: [claudeCodeAdapter] });
+    expect(initial.totalInserted).toBe(1);
+    const unchanged = await runScan({ home, dbPath, adapters: [claudeCodeAdapter] });
+    expect(unchanged.totalInserted).toBe(0);
+
+    copyFileSync(join(fixture, "agent-1.jsonl"), join(subagents, "agent-1.jsonl"));
+    const next = await runScan({ home, dbPath, adapters: [claudeCodeAdapter] });
+    expect(next.totalInserted).toBe(1);
+    const ledger = new Ledger(dbPath);
+    try {
+      expect(ledger.totals().events).toBe(2);
+      expect(ledger.totals().outputTokens).toBe(30);
+      expect(ledger.totals().sessions).toBe(1);
+      const rows = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        expect(rows.prepare("SELECT DISTINCT project FROM usage_events").all()).toEqual([{ project: "project-slug" }]);
+      } finally {
+        rows.close();
+      }
+    } finally {
+      ledger.close();
+    }
+    expect((await runScan({ home, dbPath, adapters: [claudeCodeAdapter] })).totalInserted).toBe(0);
+  });
+
   it("scans the fixture home into a fresh ledger", async () => {
     const dbPath = tmpDb();
     const report = await runScan({ home: HOME, dbPath, adapters: ADAPTERS });
