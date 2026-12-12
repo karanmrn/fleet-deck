@@ -34,7 +34,7 @@ Options: `--port N` (dashboard port, default 4173), `--db PATH` (ledger location
 
 | Source | Path scanned | Trust | What you get |
 |---|---|---|---|
-| Claude Code | `~/.claude/projects/**.jsonl` | high | tokens (incl. cache + thinking), model, session, project |
+| Claude Code | `~/.claude/projects/<project>/*.jsonl` and `<project>/<session>/subagents/agent-*.jsonl` | high | tokens (incl. cache + thinking), model, session, project |
 | Prime | `~/.prime/agent/sessions/*.jsonl` | high | tokens + logged USD cost |
 | no-mistakes | `~/.no-mistakes/state.sqlite` | high | tokens, model, run ids (rowid-incremental) |
 | gnhf loops | `~/.treehouse/**/.gnhf/runs/*/gnhf.log` | best-effort | token counts, flagged *estimated* by the source |

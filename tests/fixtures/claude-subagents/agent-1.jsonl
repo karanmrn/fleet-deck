@@ -1,0 +1,2 @@
+{"type":"assistant","sessionId":"session-1","timestamp":"2026-12-01T12:00:00.000Z","message":{"id":"msg-parent","model":"test-model","usage":{"input_tokens":1,"output_tokens":10}},"requestId":"req-parent"}
+{"type":"assistant","timestamp":"2026-12-01T12:01:00.000Z","message":{"id":"msg-child","model":"test-model","usage":{"input_tokens":2,"output_tokens":20}},"requestId":"req-child"}

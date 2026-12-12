@@ -1,4 +1,4 @@
-// Claude Code adapter: ~/.claude/projects/<project-slug>/*.jsonl
+// Claude Code adapter: session JSONL files and their subagent JSONL files.
 // Assistant entries carry message.model and message.usage. Cache tokens
 // dominate - stored in their own columns, never folded into input.
 // Thinking tokens are part of output_tokens and are split out.
@@ -24,9 +24,24 @@ function listFiles(home: string): string[] {
     if (!slug.isDirectory()) continue;
     const dir = join(base, slug.name);
     try {
-      for (const f of readdirSync(dir)) {
-        const file = join(dir, f);
-        if (f.endsWith(".jsonl") && !shouldSkipFile(file)) out.push(file);
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const file = join(dir, entry.name);
+        if ((entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith(".jsonl") && !shouldSkipFile(file)) {
+          out.push(file);
+        } else if (entry.isDirectory()) {
+          const subagents = join(file, "subagents");
+          if (!existsSync(subagents)) continue;
+          try {
+            for (const agent of readdirSync(subagents, { withFileTypes: true })) {
+              const agentFile = join(subagents, agent.name);
+              if (agent.isFile() && agent.name.startsWith("agent-") && agent.name.endsWith(".jsonl") && !shouldSkipFile(agentFile)) {
+                out.push(agentFile);
+              }
+            }
+          } catch {
+            continue;
+          }
+        }
       }
     } catch {
       continue;
@@ -61,7 +76,9 @@ export const claudeCodeAdapter: Adapter = {
     let unparsed = 0;
 
     for (const file of listFiles(ctx.home)) {
-      const slug = basename(dirname(file));
+      const isSubagent = basename(dirname(file)) === "subagents";
+      const sessionDir = isSubagent ? dirname(dirname(file)) : null;
+      const slug = basename(sessionDir ? dirname(sessionDir) : dirname(file));
       let scan;
       try {
         scan = readJsonlFromOffset(file, ctx.getOffset(file));
@@ -93,7 +110,7 @@ export const claudeCodeAdapter: Adapter = {
           source: ID,
           provider: "anthropic",
           model: txt(msg?.model),
-          sessionId: txt(o.sessionId) ?? basename(file, ".jsonl"),
+          sessionId: txt(o.sessionId) ?? (sessionDir ? basename(sessionDir) : basename(file, ".jsonl")),
           project: projectFolderName(txt(o.cwd)) ?? (slug || null),
           inputTokens: num(usage.input_tokens),
           outputTokens: output !== null && thinking !== null ? Math.max(0, output - thinking) : output,
